@@ -326,3 +326,24 @@ shipped the review items:
 13 suites green (added the fail-open test to `round11.test`), `tsc --noEmit` clean, committed to `main`.
 Still open for a founder call: the CI gate is an absolute 25% budget (a baseline/regression-diff default
 would be friendlier on first adoption); rebuild + `npm publish` when ready.
+
+## Round 12 (autonomous) — 2026-11-29
+
+Three-lens critique (correctness · adversarial · product/target-user) of the full codebase.
+
+**FOUND:**
+- **`loadConfig()` swallows malformed `.tokendam.json`** (`cli.ts:69`) — `JSON.parse` failure was caught by the same `try/catch` as `ENOENT`, so a syntax error in the config file silently fell back to DEFAULT_CI (25% budget). A team intending `maxWastePct: 10` with a JSON typo would run on 25% — gate fails open with wrong budget. The fail-safe principle applied throughout the codebase was not applied to config loading.
+- **`detectVendorFromModel` missing o4-* series and Gemini** (`normalize.ts:391`) — `o4-mini`, `o4`, `o4-nano` → "unknown" (not covered by `startsWith("o1") || startsWith("o3")`); `gemini-2.5-flash`, `gemini-2.5-pro` → "unknown". Both model families are in the price table so pricing is correct, but `trace.vendor` reads "unknown" in reports and the `unusedCache` cache-advice branch used the OpenAI wording ("OpenAI auto-caches at ~50% off") for Gemini traces — wrong platform-specific advice.
+
+**FIXED-ON-BRANCH (`selfopt/2026-11-29`):**
+- **`loadConfig()` malformed JSON → `process.exit(2)`** (`cli.ts`) — split the `try/catch` into two: file read (swallow `ENOENT` only, rethrow other fs errors), JSON parse (print a clear error + `exit(2)`). A syntax error in `.tokendam.json` now fails the CI run immediately instead of silently widening the budget. Fail-safe.
+- **`detectVendorFromModel` now covers o4-* and Gemini** (`normalize.ts`) — replaced `startsWith("o1") || startsWith("o3")` with `/^o\d/.test(m)` to catch all current and future o-series reasoning models. Added `m.includes("gemini") → "google"`. Updated `unusedCache.ts` to give Gemini-specific cache advice ("Use Gemini's explicit Context Caching API…") for `trace.vendor === "google"` instead of the OpenAI wording.
+- **New test suite** `test/round12.test.mjs` — 10 checks covering vendor detection for o4-mini, o4, gemini-2.5-flash, gemini-2.5-pro, and regression checks for existing vendors; plus Gemini `unusedCache` fix advice.
+
+**PARKED (unchanged, documented):**
+- CI gate is an absolute 25% budget — baseline/regression-diff default would be friendlier on adoption (already noted in R11b).
+- `bloatedContext` prices TRIMMABLE fraction at full input rate (not via `inputUSD()`). In practice, variable user/tool content is essentially never cached, so the practical impact is negligible. Leave for a dedicated precision round.
+- `batchOpportunity` empty-system-prompt collision (already parked in R11).
+- `uncompactedHistory` trace-wide `hasCacheMarker` check vs per-call — uncertain impact direction; needs careful thought before touching.
+
+14 suites green (added `round12.test`), `tsc --noEmit` clean. Branch only — not merged, not deployed.

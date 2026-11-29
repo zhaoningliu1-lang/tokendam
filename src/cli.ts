@@ -67,8 +67,17 @@ function loadExample(name: string): string {
 }
 
 function loadConfig(): CiConfig {
+  let raw: string;
   try {
-    const raw = readFileSync(join(process.cwd(), ".tokendam.json"), "utf8");
+    raw = readFileSync(join(process.cwd(), ".tokendam.json"), "utf8");
+  } catch (e) {
+    // File not found is fine — no config means defaults. Any other fs error is unexpected.
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw e;
+  }
+  // A CI gate must fail safe: a malformed config is an error, not a silent fallback to defaults.
+  // A syntax error in .tokendam.json would otherwise silently widen the budget to 25%.
+  try {
     const c = JSON.parse(raw);
     return {
       maxWastePct: c.maxWastePct,
@@ -77,7 +86,8 @@ function loadConfig(): CiConfig {
       failOnSeverity: c.failOnSeverity,
     };
   } catch {
-    return {};
+    console.error(pc.red(".tokendam.json: invalid JSON — fix it or delete it"));
+    process.exit(2);
   }
 }
 

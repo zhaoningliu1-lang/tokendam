@@ -113,6 +113,8 @@ export function unusedCache(trace: NormTrace): Finding[] {
       fix:
         trace.vendor === "anthropic" || trace.vendor === "deepseek"
           ? "Add cache_control:{type:'ephemeral'} to the last system block (and/or the last tool). Anthropic/DeepSeek cache the prefix up to that marker; hits cost ~10% of input."
+          : trace.vendor === "google"
+          ? "Use Gemini's explicit Context Caching API: create a cached content object for the static prefix and reference it on repeated calls. Don't interpolate per-call data into the system prompt; it prevents reuse."
           : "Keep the static prefix (system + tools) first and identical across calls — OpenAI auto-caches prefixes ≥1024 tokens at ~50% off. Don't interpolate per-call data (timestamps, IDs) into the system prompt; it busts the cache.",
       wastedTokens,
       wastedUSD,

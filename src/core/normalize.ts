@@ -392,7 +392,8 @@ function detectVendorFromModel(model: string): string {
   const m = model.toLowerCase();
   if (m.includes("claude")) return "anthropic";
   if (m.includes("deepseek")) return "deepseek";
-  if (m.includes("gpt") || m.startsWith("o1") || m.startsWith("o3") || m.includes("openai"))
-    return "openai";
+  if (m.includes("gemini")) return "google";
+  // o-series reasoning models: o1, o3, o4-mini, o4, and future o5+ — all start with "o" + digit.
+  if (m.includes("gpt") || /^o\d/.test(m) || m.includes("openai")) return "openai";
   return "unknown";
 }

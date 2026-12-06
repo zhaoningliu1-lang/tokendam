@@ -326,3 +326,19 @@ shipped the review items:
 13 suites green (added the fail-open test to `round11.test`), `tsc --noEmit` clean, committed to `main`.
 Still open for a founder call: the CI gate is an absolute 25% budget (a baseline/regression-diff default
 would be friendlier on first adoption); rebuild + `npm publish` when ready.
+
+## Round 12 (autonomous) — 2026-12-06
+
+Three-lens critique (correctness · adversarial · product/target-user) of the full codebase.
+
+**FOUND:**
+- **Stale `claude-sonnet-5` price** (`pricing.ts:46-47`) — introductory pricing ($2/$10) expired 2026-08-31 per the code's own comment. Every `claude-sonnet-5` trace since then showed costs ~33% too low. Classic moat-killing bug.
+- **`detectVendorFromModel` misses `o4-mini` and all Gemini models** (`normalize.ts:393-397`) — `o4-mini` doesn't start with `"o1"` or `"o3"`, so it fell through to `"unknown"` vendor. Gemini (`gemini-2.5-pro`, `gemini-2.5-flash`) similarly returned `"unknown"`. Consequence: `unusedCache` gave Gemini traces the OpenAI-specific "auto-caches prefixes" fix advice — factually wrong (Gemini uses an explicit `CachedContent` API call, not auto-caching).
+- **PARKED** — `--calls-per-day 0` silently falls back to 1000 (cosmetic UX; existing behavior is defensible). `modelOverkill` has no Gemini `suggestCheaper` case (new feature, not a bug). CI gate absolute 25% budget vs. regression-diff (noted in R11b, needs founder decision).
+
+**FIXED ON BRANCH (`selfopt/2026-12-06`):**
+1. **`claude-sonnet-5` price corrected** — updated to `{ input: 3, cachedInput: 0.3, output: 15 }` (= Sonnet 4.x, as the comment stated). `PRICES_AS_OF` updated to `2026-12-06`. (`pricing.ts`)
+2. **Vendor detection hardened** — `detectVendorFromModel` now matches all OpenAI `o`-series via `/^o\d/` (covers o1, o3, o4, o5…) and detects Gemini as `"google"`. (`normalize.ts`)
+3. **Gemini-specific caching advice** — `unusedCache` now has a `vendor === "google"` branch pointing to the `CachedContent` API instead of the wrong OpenAI auto-caching instructions. (`detectors/unusedCache.ts`)
+
+14 test suites green (added `round12.test.mjs`: 10 assertions covering pricing, vendor detection, Gemini advice), `tsc --noEmit` clean. Branch only — not merged, not deployed.

@@ -326,3 +326,36 @@ shipped the review items:
 13 suites green (added the fail-open test to `round11.test`), `tsc --noEmit` clean, committed to `main`.
 Still open for a founder call: the CI gate is an absolute 25% budget (a baseline/regression-diff default
 would be friendlier on first adoption); rebuild + `npm publish` when ready.
+
+## Round 12 (autonomous) — 2026-12-13
+
+Three-lens critique of the current codebase, then implementation of the top 3 small, low-risk correctness/honesty fixes.
+
+**FOUND (by lens):**
+
+*Correctness:*
+- **`detectVendorFromModel` misses `o4`-series and Gemini** (`normalize.ts:395`): `o4-mini`, `o4`, etc. fall through all checks (no `startsWith("o4")`) and return `vendor: "unknown"` instead of `"openai"`; all `gemini-*` models similarly return `"unknown"` instead of `"google"`. This makes `report.vendor` wrong in JSON output and all downstream uses. Impact: `unusedCache` gives OpenAI-specific advice ("OpenAI auto-caches") verbatim to Gemini users. o4-mini is now a commonly-used current model.
+- **CLI `--calls-per-day` accepts negative values** (`cli.ts:344`): `Number("-5") = -5` is truthy so `|| 1000` doesn't apply, leaving `callsPerDay = -5`. The monthly projection then renders as a negative dollar figure — a confusing, nonsensical output.
+- **`unusedCache` gives OpenAI-specific fix advice to Gemini traces** (`unusedCache.ts:114`): the fix string mentions "OpenAI auto-caches prefixes ≥1024 tokens at ~50% off" for any non-Anthropic/DeepSeek trace, including Gemini. For Gemini 2.0/2.5 Flash the auto-caching mechanism is different (25% rate, different API surface).
+
+*Adversarial / edge-cases identified but not in scope this round:*
+- `batchOpportunity` key splits on first space (`key.split(" ")[0]`), brittle if a model name ever contains a space. Very low probability.
+- Vercel AI SDK UIMessage detection (`every(m => Array.isArray(m.parts))`) could misfire on call arrays that coincidentally have `parts`. Very edge case.
+
+*Product/UX identified but not in scope this round:*
+- `modelOverkill.suggestCheaper` has no path for `claude-fable-5`/`claude-mythos-5` creative flagship models → no overkill suggestion for them. Acceptable since those are creative models, not typically used for classify/extract tasks.
+
+**FIXED-ON-BRANCH (`selfopt/2026-12-13`):**
+1. **`detectVendorFromModel` — added `o4`-series and Gemini** (`normalize.ts:393`): added `m.startsWith("o4")` to the OpenAI branch and a new `m.includes("gemini") → "google"` branch. `o4-mini`, `o4`, etc. now correctly return `vendor: "openai"`; `gemini-2.5-flash`, `gemini-2.5-pro`, etc. now correctly return `vendor: "google"`. Verified with 5 assertions in `round12.test.mjs`.
+2. **CLI negative `--calls-per-day`** (`cli.ts:344`): wrapped in `Math.max(1, ...)` so any negative or zero value passed to `--calls-per-day` floors at 1 instead of producing a negative monthly projection. Zero previously fell through to 1000 (via `|| 1000`) but that was coincidental; now explicit. Verified in test.
+3. **`unusedCache` Gemini-specific advice** (`unusedCache.ts:114`): added a third branch for `trace.vendor === "google"` (now possible after fix 1) that gives accurate Gemini caching advice: explicit context cache (`caching.create`) and auto-caching at ~25% input rate for Gemini 2.0/2.5 Flash. Verified with 3 assertions covering the new Gemini path and both existing paths (Anthropic: `cache_control`, OpenAI: auto-caches).
+
+14 test suites green (added `round12.test.mjs`: 13 checks), `tsc --noEmit` clean. Branch only — not merged, not deployed.
+
+**PARKED (unchanged from Round 11b, plus newly noted):**
+- Absolute 25% CI budget default (baseline/regression-diff would be friendlier on first adoption) — founder call.
+- `batchOpportunity` empty-system-prompt collision.
+- `semanticCache` false-positive on numeric diffs.
+- `bloatedContext` hard token cliff + cross-call duplicate-document detection.
+- `modelOverkill` missing `claude-fable-5`/`claude-mythos-5` overkill paths.
+- Stale `PRICES_AS_OF` (2026-07-29) — CTO agent should update quarterly.

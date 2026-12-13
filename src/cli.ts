@@ -341,7 +341,7 @@ async function main() {
   const asJson = args.includes("--json");
   const ciMode = args.includes("--ci");
   const format = flagVal(args, "--format") ?? (ciMode ? "github" : "human");
-  const callsPerDay = Number(flagVal(args, "--calls-per-day")) || 1000;
+  const callsPerDay = Math.max(1, Number(flagVal(args, "--calls-per-day")) || 1000);
 
   // Flag values (by INDEX, so a trace file named like a flag value isn't eaten)
   // must not be treated as the input path.

@@ -326,3 +326,23 @@ shipped the review items:
 13 suites green (added the fail-open test to `round11.test`), `tsc --noEmit` clean, committed to `main`.
 Still open for a founder call: the CI gate is an absolute 25% budget (a baseline/regression-diff default
 would be friendlier on first adoption); rebuild + `npm publish` when ready.
+
+## Round 12 (autonomous) — 2026-12-20
+
+Scheduled self-optimization run; critique focused on CLI/CI-gate fail-safety (the gate is the paid surface).
+
+**FOUND (ranked by impact ÷ effort):**
+1. `--ci --json` printed the raw report and exited 0 *before* the gate ran (`cli.ts` `asJson` early-return) — a build-passing fail-open on any over-budget trace. Reproduced with `--ci --max-waste 1 --json --example agent` → exit 0.
+2. Value-taking flags with a missing value were silently ignored (e.g. trailing `--fail-on` dropped the severity gate; passing budget → exit 0), and `--format bogus` silently fell back to default output.
+3. `tokendam diff --max-regression 5 a.json b.json` treated `5` as the first file (flag value eaten as a positional); non-numeric `--max-regression` silently became the default.
+4. `loadConfig()` returns explicit `undefined` keys, which override `DEFAULT_CI` in `{...DEFAULT_CI, ...loadConfig()}` — a `.tokendam.json` without `maxWastePct` silently removes the default 25% budget; a malformed `.tokendam.json` is swallowed (gate runs on defaults with no warning).
+
+**FIXED-ON-BRANCH (`selfopt/2026-12-20`, 1+2+3):**
+- `--ci --json` now still gates: emits `{report, ci}` and exits per the gate result.
+- Value flags with missing value hard-error (exit 2); `--format` validated against `human|markdown|github|json|html`.
+- `diff` skips the `--max-regression` value when collecting files; bad value → exit 2.
+- Tests: `test/round12.test.mjs` (CLI spawn). 14 suites green, `tsc --noEmit` clean.
+
+**NEEDS-HUMAN-REVIEW:** #4 — behavior change to config semantics (should an omitted `maxWastePct` mean "default 25" or "no budget"? should a malformed `.tokendam.json` exit 2 under `--ci`?). Recommend: drop undefined keys when merging, and hard-error on malformed config in `--ci`.
+
+**PARKED:** carry-over items from Round 11 (absolute-vs-baseline CI budget; precision items for batchOpportunity/semanticCache/bloatedContext).

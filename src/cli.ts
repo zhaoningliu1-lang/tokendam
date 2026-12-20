@@ -227,7 +227,8 @@ async function main() {
     return;
   }
   if (args[0] === "diff") {
-    const files = args.slice(1).filter((a) => !a.startsWith("--"));
+    const mrIdx = args.indexOf("--max-regression");
+    const files = args.slice(1).filter((a, i) => !a.startsWith("--") && i !== mrIdx);
     if (files.length < 2) {
       console.error(pc.red("Usage: tokendam diff <before.json> <after.json> [--max-regression <pct>]"));
       process.exit(2);
@@ -242,8 +243,13 @@ async function main() {
     };
     const before = load(files[0]);
     const after = load(files[1]);
-    const tol = Number(flagVal(args, "--max-regression"));
-    const result = diffReports(before, after, Number.isFinite(tol) ? tol : 1);
+    const tolRaw = flagVal(args, "--max-regression");
+    const tol = Number(tolRaw);
+    if (tolRaw !== undefined && !Number.isFinite(tol)) {
+      console.error(pc.red(`--max-regression needs a number, got "${tolRaw}"`));
+      process.exit(2);
+    }
+    const result = diffReports(before, after, tolRaw !== undefined ? tol : 1);
     console.log(
       renderDiffText(before, after, result)
         .replace(/REGRESSED|✗.*/g, (m) => pc.red(m))
@@ -338,9 +344,24 @@ async function main() {
     process.exit(anyChange ? 0 : 0);
   }
 
-  const asJson = args.includes("--json");
+  // A value-taking flag with no value (e.g. a trailing `--fail-on`) must hard-error:
+  // silently ignoring it would drop a gate setting and let the build pass.
+  for (const f of ["--format", "--calls-per-day", "--max-waste", "--max-waste-rate", "--max-waste-per-call", "--fail-on", "--example"]) {
+    const i = args.indexOf(f);
+    if (i !== -1 && (args[i + 1] === undefined || args[i + 1].startsWith("--"))) {
+      console.error(pc.red(`${f} needs a value`));
+      process.exit(2);
+    }
+  }
+  const fmtArg = flagVal(args, "--format");
+  if (fmtArg !== undefined && !["human", "markdown", "github", "json", "html"].includes(fmtArg)) {
+    console.error(pc.red(`--format must be human|markdown|github|json|html, got "${fmtArg}"`));
+    process.exit(2);
+  }
   const ciMode = args.includes("--ci");
-  const format = flagVal(args, "--format") ?? (ciMode ? "github" : "human");
+  // `--ci --json` must still gate (it used to print the report and exit 0 — fail-open).
+  const asJson = args.includes("--json") && !ciMode;
+  const format = flagVal(args, "--format") ?? (ciMode ? (args.includes("--json") ? "json" : "github") : "human");
   const callsPerDay = Number(flagVal(args, "--calls-per-day")) || 1000;
 
   // Flag values (by INDEX, so a trace file named like a flag value isn't eaten)
